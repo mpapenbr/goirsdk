@@ -56,6 +56,7 @@ func mainLoop() {
 				} else {
 					fmt.Println("Error getting session time", err)
 				}
+
 			}
 			// sleep until we check again for new data
 			time.Sleep(time.Second)
