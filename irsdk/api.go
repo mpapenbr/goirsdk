@@ -21,8 +21,6 @@ import (
 
 	"golang.org/x/exp/slices"
 	"golang.org/x/sys/windows"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/transform"
 	goyaml "gopkg.in/yaml.v3"
 
 	"github.com/mpapenbr/goirsdk/yaml"
@@ -130,7 +128,8 @@ func IsSimRunning(ctx context.Context, client *http.Client) (bool, error) {
 		ctx,
 		http.MethodGet,
 		SimStatusUrl,
-		http.NoBody)
+		http.NoBody,
+	)
 	if err != nil {
 		return false, err
 	}
@@ -240,12 +239,7 @@ func (irsdk *Irsdk) GetLatestYaml() *yaml.IrsdkYaml {
 
 //nolint:errcheck // by design
 func (irsdk *Irsdk) GetYamlString() string {
-	var b bytes.Buffer
-	wInUtf8 := transform.NewWriter(&b, charmap.Windows1252.NewDecoder())
-	wInUtf8.Write([]byte(extractCStringFromSlice(irsdk.latestYamlBuffer)))
-	wInUtf8.Close()
-
-	return b.String()
+	return extractCStringFromSlice([]byte(irsdk.latestYamlBuffer))
 }
 
 // replaces the yaml team and user name with a quoted string
@@ -523,7 +517,8 @@ func (irsdk *Irsdk) VideoCapture(cmd VideoCaptureMode) error {
 func (irsdk *Irsdk) BroadcastMsg(cmd BroadcastCmd, var1, var2, var3 int32) error {
 	if id := irsdk.getBroadcastId(); id != 0 {
 		sendMsg := irsdk.user32.NewProc("SendNotifyMessageW")
-		ret, _, err := sendMsg.Call(0xffff,
+		ret, _, err := sendMsg.Call(
+			0xffff,
 			id,
 			uintptr(cmd)|uintptr(var1)<<16,
 			uintptr(var2)|uintptr(var3)<<16,
@@ -602,9 +597,6 @@ func (irsdk *Irsdk) initialize() {
 
 	irsdk.latestVarBuffer = make([]byte, irsdk.hdr.BufLen)
 	irsdk.latestYamlBuffer = make([]byte, irsdk.hdr.SessionInfoLen)
-
-	irsdk.dataDict = make(map[string]interface{})
-	irsdk.readYaml()
 }
 
 //nolint:nestif,exhaustive,gocognit,cyclop // by design
@@ -643,21 +635,6 @@ func (irsdk *Irsdk) getValueFromBuf(name string, buf []byte) (any, error) {
 	return 0, ErrInvalidDataRequest
 }
 
-//nolint:lll,errcheck // by design
-func (irsdk *Irsdk) readYaml() {
-	yamlBuf := irsdk.sharedMem[irsdk.hdr.SessionInfoOffset : irsdk.hdr.SessionInfoOffset+irsdk.hdr.SessionInfoLen]
-	var b bytes.Buffer
-	wInUtf8 := transform.NewWriter(&b, charmap.Windows1252.NewDecoder())
-	wInUtf8.Write([]byte(extractCStringFromSlice(yamlBuf)))
-	wInUtf8.Close()
-
-	err := goyaml.Unmarshal(b.Bytes(), &irsdk.dataDict)
-	if err != nil {
-		log.Printf("Error parsing yaml file: %v", err)
-		return
-	}
-}
-
 func openSharedMem() (MMap, windows.Handle) {
 	fnPtr, _ := syscall.UTF16PtrFromString(MemMapFile)
 
@@ -669,7 +646,8 @@ func openSharedMem() (MMap, windows.Handle) {
 		flProtect,
 		0,
 		MemMapFileSize,
-		fnPtr)
+		fnPtr,
+	)
 	if h == 0 {
 		log.Fatal("could not open memmap file: ", errno)
 	}
@@ -699,7 +677,8 @@ func openTelemetryDump(f *os.File) MMap {
 		flProtect,
 		0,
 		MemMapFileSize,
-		nil)
+		nil,
+	)
 	if h == 0 {
 		log.Fatal("could not open memmap file: ", errno)
 	}
@@ -758,7 +737,7 @@ func extractGenArray[N irValue](buf []byte, num int) []N {
 func extractCStringFromSlice(buf []byte) string {
 	for i, v := range buf {
 		if v == 0 {
-			return string((buf)[:i])
+			return string(buf[:i])
 		}
 	}
 	return ""
